@@ -28,6 +28,7 @@
     </scm>
     <properties>
         <java.version>21</java.version>
+        <start-class>br.uel.backendjava.BackEndJavaApplication</start-class>
     </properties>
     <dependencies>
         <dependency>
