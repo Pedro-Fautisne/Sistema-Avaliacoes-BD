@@ -99,4 +99,56 @@ public class UsuarioDAO {
                 rs.getString("genero")
         );
     }
+
+    public void excluirUsuarioComDependencias(String email) throws SQLException {
+        if (email == null || email.trim().isEmpty()) {
+            throw new RegraNegocioException("E-mail do jogador é obrigatório para exclusão.");
+        }
+
+        String emailNormalizado = email.trim().toLowerCase();
+
+        String sqlDelEscala = "DELETE FROM resposta_escala WHERE LOWER(email_avaliador) = ?";
+        String sqlDelLivre = "DELETE FROM resposta_livre WHERE LOWER(email_avaliador) = ?";
+        String sqlDelConvocados = "DELETE FROM convocados_a_avaliar WHERE LOWER(email_avaliador) = ?";
+        String sqlDelJogatina = "DELETE FROM jogatina WHERE LOWER(email_usuario) = ?";
+        String sqlDelUsuario = "DELETE FROM usuario WHERE LOWER(email) = ?";
+
+        try (Connection conn = connectionFactory.getConnection()) {
+            conn.setAutoCommit(false);
+
+            try (PreparedStatement psEscala = conn.prepareStatement(sqlDelEscala);
+                 PreparedStatement psLivre = conn.prepareStatement(sqlDelLivre);
+                 PreparedStatement psConvocados = conn.prepareStatement(sqlDelConvocados);
+                 PreparedStatement psJogatina = conn.prepareStatement(sqlDelJogatina);
+                 PreparedStatement psUsuario = conn.prepareStatement(sqlDelUsuario)) {
+
+                psEscala.setString(1, emailNormalizado);
+                psEscala.executeUpdate();
+
+                psLivre.setString(1, emailNormalizado);
+                psLivre.executeUpdate();
+
+                psConvocados.setString(1, emailNormalizado);
+                psConvocados.executeUpdate();
+
+                psJogatina.setString(1, emailNormalizado);
+                psJogatina.executeUpdate();
+
+                psUsuario.setString(1, emailNormalizado);
+                int linhasAfetadas = psUsuario.executeUpdate();
+
+                if (linhasAfetadas == 0) {
+                    conn.rollback();
+                    throw new RegraNegocioException("Jogador não encontrado com o e-mail: " + email);
+                }
+
+                conn.commit();
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
 }

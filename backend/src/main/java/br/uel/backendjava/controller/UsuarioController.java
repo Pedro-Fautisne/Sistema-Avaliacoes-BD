@@ -5,13 +5,7 @@ import br.uel.backendjava.model.RegraNegocioException;
 import br.uel.backendjava.model.Usuario;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
-
+import org.springframework.web.bind.annotation.*;
 import java.sql.SQLException;
 import java.util.List;
 
@@ -40,5 +34,11 @@ public class UsuarioController {
     public ResponseEntity<Usuario> cadastrar(@RequestBody Usuario usuario) throws SQLException {
         Usuario salvo = usuarioDAO.inserir(usuario);
         return ResponseEntity.status(HttpStatus.CREATED).body(salvo);
+    }
+
+    @DeleteMapping("/{email:.+}")
+    public ResponseEntity<Void> excluirUsuario(@PathVariable String email) throws SQLException {
+        usuarioDAO.excluirUsuarioComDependencias(email);
+        return ResponseEntity.noContent().build();
     }
 }
