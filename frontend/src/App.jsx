@@ -3,7 +3,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
   Pie,
   PieChart,
@@ -14,15 +13,44 @@ import {
 } from "recharts";
 import { api } from "./services/api";
 import {
-  CartridgeIcon,
   GameCoverIcon,
-  PlayerAvatarIcon,
+  JoystickIcon,
   Ps1ControllerIcon,
   RetroPcIcon,
   TrophyIcon,
 } from "./components/RetroIcons";
 
 const PIE_COLORS = ["#d97870", "#7aa3a3", "#dfd0b4", "#8fa893", "#c49a76"];
+
+function aplicarMensagemValidacaoPt(e, regras = {}) {
+  const el = e.target;
+  const v = el.validity;
+  if (v.valueMissing) {
+    el.setCustomValidity(regras.obrigatorio || "Por favor, preencha este campo.");
+  } else if (v.typeMismatch && el.type === "email") {
+    el.setCustomValidity("Por favor, informe um endereço de e-mail válido.");
+  } else if (v.rangeUnderflow) {
+    el.setCustomValidity(
+      regras.minimo || `O valor deve ser maior ou igual a ${el.min}.`
+    );
+  } else if (v.rangeOverflow) {
+    el.setCustomValidity(
+      regras.maximo || `O valor deve ser menor ou igual a ${el.max}.`
+    );
+  } else if (v.tooLong) {
+    el.setCustomValidity(
+      `O texto deve ter no máximo ${el.maxLength} caracteres.`
+    );
+  } else if (v.badInput) {
+    el.setCustomValidity("Por favor, insira um valor válido.");
+  } else {
+    el.setCustomValidity("");
+  }
+}
+
+function limparMensagemValidacao(e) {
+  e.target.setCustomValidity("");
+}
 
 export default function App() {
   const [abaAtiva, setAbaAtiva] = useState("catalogo");
@@ -32,13 +60,12 @@ export default function App() {
   const [usuarioAtivo, setUsuarioAtivo] = useState("");
   const [jogosConhecidos, setJogosConhecidos] = useState([]);
   const [avaliacoes, setAvaliacoes] = useState([]);
-  const [questoes, setQuestoes] = useState([]);
   const [minhasJogatinas, setMinhasJogatinas] = useState([]);
 
   const [feedback, setFeedback] = useState({ tipo: "", texto: "" });
   const [carregando, setCarregando] = useState(false);
 
-  // Estados de formulário / modais inline
+  // Estados de formulário / painéis inline
   const [avaliacaoRespondendo, setAvaliacaoRespondendo] = useState(null);
   const [notasEscala, setNotasEscala] = useState({});
   const [textosLivre, setTextosLivre] = useState({});
@@ -56,18 +83,6 @@ export default function App() {
     new Date().toISOString().slice(0, 10)
   );
 
-  // Formulário Nova Avaliação (6 questões fixas) e Nova Questão
-  const [formAvaliacao, setFormAvaliacao] = useState({
-    jogoAvaliado: "",
-    dataAvaliacao: new Date().toISOString().slice(0, 10),
-    descricao: "",
-    enunciadosQuestoes: [],
-  });
-  const [formQuestao, setFormQuestao] = useState({
-    enunciado: "",
-    tipo: "escala",
-  });
-
   // Formulário Novo Usuário
   const [formUsuario, setFormUsuario] = useState({
     email: "",
@@ -75,6 +90,10 @@ export default function App() {
     idade: 20,
     genero: "Masculino",
   });
+
+  // Estado do Modal de Exclusão de Usuário
+  const [usuarioParaExcluir, setUsuarioParaExcluir] = useState(null);
+  const [excluindoUsuario, setExcluindoUsuario] = useState(false);
 
   // Estados dos 4 Relatórios
   const [resumo, setResumo] = useState(null);
@@ -90,27 +109,36 @@ export default function App() {
   async function carregarDadosBase(emailAtual = usuarioAtivo) {
     setCarregando(true);
     try {
-      const [listaUsers, listaJogos, listaAvals, listaQuest] = await Promise.all([
+      const [listaUsers, listaJogos, listaAvals] = await Promise.all([
         api.listarUsuarios(),
         api.listarJogosConhecidos(),
         api.listarAvaliacoes(emailAtual),
-        api.listarQuestoes(),
       ]);
-      setUsuarios(listaUsers || []);
+      const usersSeguros = listaUsers || [];
+      setUsuarios(usersSeguros);
       setJogosConhecidos(listaJogos || []);
       setAvaliacoes(listaAvals || []);
-      setQuestoes(listaQuest || []);
 
-      const emailEfetivo =
-        emailAtual || (listaUsers && listaUsers.length > 0 ? listaUsers[0].email : "");
-      if (!emailAtual && emailEfetivo) {
+      const usuarioAindaExiste = usersSeguros.some((u) => u.email === emailAtual);
+      const emailEfetivo = usuarioAindaExiste
+        ? emailAtual
+        : usersSeguros.length > 0
+        ? usersSeguros[0].email
+        : "";
+
+      if (emailEfetivo !== emailAtual) {
         setUsuarioAtivo(emailEfetivo);
-        const avalsComUser = await api.listarAvaliacoes(emailEfetivo);
-        setAvaliacoes(avalsComUser || []);
+        if (emailEfetivo) {
+          const avalsComUser = await api.listarAvaliacoes(emailEfetivo);
+          setAvaliacoes(avalsComUser || []);
+        }
       }
+
       if (emailEfetivo) {
         const jogs = await api.listarJogatinasUsuario(emailEfetivo);
         setMinhasJogatinas(jogs || []);
+      } else {
+        setMinhasJogatinas([]);
       }
     } catch (err) {
       avisar(err.message, "error");
@@ -160,6 +188,16 @@ export default function App() {
       (a) => a.jogoAvaliado.toLowerCase() === jogoSelecionado.toLowerCase()
     );
   }, [avaliacoes, jogoSelecionado]);
+
+  // Injeta a cor diretamente nos dados do gráfico de pizza (substitui o componente Cell depreciado)
+  const relGenerosComCor = useMemo(
+    () =>
+      relGeneros.map((g, idx) => ({
+        ...g,
+        fill: PIE_COLORS[idx % PIE_COLORS.length],
+      })),
+    [relGeneros]
+  );
 
   const pendentesPorJogoChart = useMemo(() => {
     const mapa = {};
@@ -213,7 +251,7 @@ export default function App() {
         respostasLivre,
       });
 
-      avisar("Respostas registradas com sucesso no PostgreSQL!");
+      avisar("Respostas registradas com sucesso no banco de dados!");
       setAvaliacaoRespondendo(null);
       await carregarDadosBase(usuarioAtivo);
     } catch (err) {
@@ -248,7 +286,7 @@ export default function App() {
   async function handleSincronizarConvocados(codigo) {
     try {
       await api.sincronizarElegiveis(codigo);
-      avisar("Jogadores elegíveis convocados!");
+      avisar("Jogadores elegíveis convocados com sucesso!");
       const lista = await api.listarJogadoresDoJogo(codigo);
       setElegiveisJogo(lista || []);
       await carregarDadosBase(usuarioAtivo);
@@ -265,55 +303,8 @@ export default function App() {
         jogo: novoJogoJogatina,
         dataJogatina: novaDataJogatina,
       });
-      avisar(`Jogatina de "${novoJogoJogatina}" registrada!`);
+      avisar(`Jogatina de "${novoJogoJogatina}" registrada com sucesso!`);
       setNovoJogoJogatina("");
-      await carregarDadosBase(usuarioAtivo);
-    } catch (err) {
-      avisar(err.message, "error");
-    }
-  }
-
-  function toggleQuestaoNaAvaliacao(enunciado) {
-    setFormAvaliacao((prev) => {
-      const existe = prev.enunciadosQuestoes.includes(enunciado);
-      if (existe) {
-        return {
-          ...prev,
-          enunciadosQuestoes: prev.enunciadosQuestoes.filter((q) => q !== enunciado),
-        };
-      }
-      if (prev.enunciadosQuestoes.length >= 6) return prev;
-      return {
-        ...prev,
-        enunciadosQuestoes: [...prev.enunciadosQuestoes, enunciado],
-      };
-    });
-  }
-
-  async function handleCriarAvaliacao(e) {
-    e.preventDefault();
-    try {
-      await api.criarAvaliacao(formAvaliacao);
-      avisar("Nova avaliação criada com 6 questões fixas!");
-      setFormAvaliacao({
-        jogoAvaliado: "",
-        dataAvaliacao: new Date().toISOString().slice(0, 10),
-        descricao: "",
-        enunciadosQuestoes: [],
-      });
-      await carregarDadosBase(usuarioAtivo);
-      setAbaAtiva("catalogo");
-    } catch (err) {
-      avisar(err.message, "error");
-    }
-  }
-
-  async function handleCriarQuestao(e) {
-    e.preventDefault();
-    try {
-      await api.cadastrarQuestao(formQuestao);
-      avisar("Questão adicionada ao banco!");
-      setFormQuestao({ enunciado: "", tipo: "escala" });
       await carregarDadosBase(usuarioAtivo);
     } catch (err) {
       avisar(err.message, "error");
@@ -327,7 +318,7 @@ export default function App() {
         ...formUsuario,
         idade: Number(formUsuario.idade),
       });
-      avisar("Novo jogador cadastrado!");
+      avisar("Novo jogador cadastrado com sucesso!");
       setFormUsuario({ email: "", nome: "", idade: 20, genero: "Masculino" });
       await carregarDadosBase(usuarioAtivo);
     } catch (err) {
@@ -335,19 +326,35 @@ export default function App() {
     }
   }
 
+  async function handleConfirmarExclusaoUsuario() {
+    if (!usuarioParaExcluir) return;
+    setExcluindoUsuario(true);
+    try {
+      await api.excluirUsuario(usuarioParaExcluir.email);
+      avisar(`Jogador "${usuarioParaExcluir.nome}" excluído com sucesso!`);
+      const emailExcluido = usuarioParaExcluir.email;
+      setUsuarioParaExcluir(null);
+      await carregarDadosBase(emailExcluido === usuarioAtivo ? "" : usuarioAtivo);
+    } catch (err) {
+      avisar(err.message, "error");
+    } finally {
+      setExcluindoUsuario(false);
+    }
+  }
+
   return (
     <div>
-      {/* BARRA SUPERIOR LARGA COM FONTE RETRÔ E KANJI 3D */}
+      {/* BARRA SUPERIOR LARGA */}
       <header className="top-arcade-banner">
         <div className="banner-title-group">
           <h1 className="banner-title">AVALIAÇÃO DE JOGOS</h1>
-          <span className="kanji-3d" title="電子遊戯 (Denshi Yūgi — Jogos Eletrônicos)">
+          <span className="kanji-3d" title="電子遊戯 (Jogos Eletrônicos)">
             電子遊戯
           </span>
         </div>
 
         <div className="player-hud-box">
-          <span className="player-hud-label">PLAYER 1 SELECT (USUÁRIO ATIVO)</span>
+          <span className="player-hud-label">LISTA DE JOGADORES</span>
           <select
             className="select-arcade"
             value={usuarioAtivo}
@@ -363,7 +370,7 @@ export default function App() {
       </header>
 
       <div className="arcade-shell">
-        {/* BARRA LATERAL VERTICAL COM BOTÕES DE ÍCONES E LISTA DE JOGOS */}
+        {/* BARRA LATERAL VERTICAL */}
         <aside className="vertical-game-rail">
           <button
             className={`rail-icon-btn ${abaAtiva === "catalogo" && jogoSelecionado === "TODOS" ? "active" : ""}`}
@@ -380,28 +387,19 @@ export default function App() {
           <button
             className={`rail-icon-btn ${abaAtiva === "jogatina" ? "active" : ""}`}
             onClick={() => setAbaAtiva("jogatina")}
-            title="Minha Jogatina (Controle PS1)"
+            title="Minha Jogatina"
           >
             <Ps1ControllerIcon size={28} />
             <span className="rail-btn-caption">JOGATINA</span>
           </button>
 
           <button
-            className={`rail-icon-btn ${abaAtiva === "nova-avaliacao" ? "active" : ""}`}
-            onClick={() => setAbaAtiva("nova-avaliacao")}
-            title="Criar Avaliação & Questões"
-          >
-            <CartridgeIcon size={26} />
-            <span className="rail-btn-caption">CRIAR</span>
-          </button>
-
-          <button
             className={`rail-icon-btn ${abaAtiva === "relatorios" ? "active" : ""}`}
             onClick={() => setAbaAtiva("relatorios")}
-            title="Relatórios & Gráficos SQL"
+            title="Relatórios e Gráficos"
           >
             <TrophyIcon size={26} />
-            <span className="rail-btn-caption">RANKING</span>
+            <span className="rail-btn-caption">RELATÓRIOS</span>
           </button>
 
           <button
@@ -409,8 +407,8 @@ export default function App() {
             onClick={() => setAbaAtiva("usuarios")}
             title="Jogadores Cadastrados"
           >
-            <PlayerAvatarIcon size={26} />
-            <span className="rail-btn-caption">PLAYERS</span>
+            <JoystickIcon size={26} />
+            <span className="rail-btn-caption">JOGADORES</span>
           </button>
 
           <div className="rail-divider" />
@@ -449,13 +447,18 @@ export default function App() {
                   cursor: "pointer",
                   fontWeight: "bold",
                 }}
+                title="Fechar aviso"
               >
                 [X]
               </button>
             </div>
           )}
 
-          {carregando && <p style={{ color: "var(--gold)", marginBottom: 12 }}>CARREGANDO DADOS DO POSTGRESQL...</p>}
+          {carregando && (
+            <p style={{ color: "var(--sand-pastel)", marginBottom: 12 }}>
+              Carregando dados do banco...
+            </p>
+          )}
 
           {/* ================= ABA 1: CATÁLOGO DE JOGOS & AVALIAÇÕES ================= */}
           {abaAtiva === "catalogo" && (
@@ -464,20 +467,22 @@ export default function App() {
                 <div className="hud-panel-header gold">
                   <span>
                     CATÁLOGO DE JOGOS:{" "}
-                    {jogoSelecionado === "TODOS" ? "TODOS OS TÍTULOS" : jogoSelecionado.toUpperCase()}
+                    {jogoSelecionado === "TODOS"
+                      ? "TODOS OS TÍTULOS"
+                      : jogoSelecionado.toUpperCase()}
                   </span>
                   <span>{avaliacoesFiltradas.length} AVALIAÇÃO(ÕES)</span>
                 </div>
-                <div className="hud-panel-body" style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                <div
+                  className="hud-panel-body"
+                  style={{ display: "flex", alignItems: "center", gap: 16 }}
+                >
                   {jogoSelecionado !== "TODOS" && (
                     <GameCoverIcon jogo={jogoSelecionado} size={64} />
                   )}
                   <div>
-                    <p style={{ color: "var(--mint)", marginBottom: 4 }}>
-                      Regra da Prova: apenas jogadores com <strong>data_jogada &gt;= data_avaliacao</strong> estão habilitados a responder.
-                    </p>
-                    <p style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                      Clique nos ícones de jogos na barra lateral esquerda para filtrar o catálogo por título.
+                    <p style={{ color: "var(--sand-pastel)", marginBottom: 4 }}>
+                      Regra da avaliação: somente quem jogou o jogo na data, ou posteriormente, da criação da avaliação pode responder.
                     </p>
                   </div>
                 </div>
@@ -488,7 +493,8 @@ export default function App() {
                 <div className="hud-panel">
                   <div className="hud-panel-header pink">
                     <span>
-                      RESPONDENDO #{avaliacaoRespondendo.codigo} — {avaliacaoRespondendo.jogoAvaliado}
+                      RESPONDENDO #{avaliacaoRespondendo.codigo} —{" "}
+                      {avaliacaoRespondendo.jogoAvaliado}
                     </span>
                     <button
                       className="btn-arcade btn-ghost"
@@ -500,7 +506,13 @@ export default function App() {
                   <form className="hud-panel-body" onSubmit={handleEnviarRespostas}>
                     {(avaliacaoRespondendo.questoes || []).map((q, idx) => (
                       <div key={q.enunciado} style={{ marginBottom: 14 }}>
-                        <label style={{ display: "block", marginBottom: 6, color: "var(--gold)" }}>
+                        <label
+                          style={{
+                            display: "block",
+                            marginBottom: 6,
+                            color: "var(--sand-pastel)",
+                          }}
+                        >
                           {idx + 1}. {q.enunciado} ({q.tipo.toUpperCase()})
                         </label>
                         {q.tipo === "escala" ? (
@@ -508,7 +520,10 @@ export default function App() {
                             className="select-arcade"
                             value={notasEscala[q.enunciado] || 5}
                             onChange={(e) =>
-                              setNotasEscala({ ...notasEscala, [q.enunciado]: e.target.value })
+                              setNotasEscala({
+                                ...notasEscala,
+                                [q.enunciado]: e.target.value,
+                              })
                             }
                           >
                             {[1, 2, 3, 4, 5].map((n) => (
@@ -522,24 +537,44 @@ export default function App() {
                             className="textarea-arcade"
                             rows={2}
                             maxLength={350}
+                            spellCheck={false}
                             required
+                            onInvalid={(e) =>
+                              aplicarMensagemValidacaoPt(e, {
+                                obrigatorio:
+                                  "Por favor, escreva sua resposta antes de enviar.",
+                              })
+                            }
+                            onInput={limparMensagemValidacao}
                             placeholder="Digite sua resposta (máx. 350 caracteres)..."
                             value={textosLivre[q.enunciado] || ""}
                             onChange={(e) =>
-                              setTextosLivre({ ...textosLivre, [q.enunciado]: e.target.value })
+                              setTextosLivre({
+                                ...textosLivre,
+                                [q.enunciado]: e.target.value,
+                              })
                             }
                           />
                         )}
                       </div>
                     ))}
 
-                    <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        marginBottom: 14,
+                      }}
+                    >
                       <input
                         type="checkbox"
                         checked={anonimatoResp}
                         onChange={(e) => setAnonimatoResp(e.target.checked)}
                       />
-                      <span>Ocultar meu nome e e-mail na exibição pública (Anonimato)</span>
+                      <span>
+                        Enviar resposta de forma anônima
+                      </span>
                     </label>
 
                     <button type="submit" className="btn-arcade btn-mint">
@@ -549,11 +584,13 @@ export default function App() {
                 </div>
               )}
 
-              {/* MODAL INLINE DE RESPOSTAS PÚBLICAS */}
+              {/* PAINEL INLINE DE RESPOSTAS PÚBLICAS */}
               {avaliacaoPublica && (
                 <div className="hud-panel">
                   <div className="hud-panel-header">
-                    <span>RESPOSTAS PÚBLICAS — {avaliacaoPublica.jogoAvaliado}</span>
+                    <span>
+                      RESPOSTAS PÚBLICAS — {avaliacaoPublica.jogoAvaliado}
+                    </span>
                     <button
                       className="btn-arcade btn-ghost"
                       onClick={() => setAvaliacaoPublica(null)}
@@ -569,24 +606,41 @@ export default function App() {
                         <div
                           key={idx}
                           style={{
-                            border: "1px solid var(--mint-dim)",
+                            border: "1px solid var(--border-soft)",
                             padding: 12,
                             borderRadius: 8,
                             marginBottom: 10,
                           }}
                         >
-                          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-                            <strong style={{ color: resp.anonimato ? "var(--pink)" : "var(--mint)" }}>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              marginBottom: 8,
+                            }}
+                          >
+                            <strong
+                              style={{
+                                color: resp.anonimato
+                                  ? "var(--coral-pastel)"
+                                  : "var(--teal-pastel)",
+                              }}
+                            >
                               {resp.autorExibicao}
                             </strong>
-                            <span style={{ color: "var(--gold)" }}>
+                            <span style={{ color: "var(--sand-pastel)" }}>
                               Média: {resp.mediaAvaliador ?? "-"}
                             </span>
                           </div>
                           {resp.itens.map((it) => (
-                            <p key={it.enunciadoQuestao} style={{ fontSize: "0.82rem", marginBottom: 4 }}>
+                            <p
+                              key={it.enunciadoQuestao}
+                              style={{ fontSize: "0.82rem", marginBottom: 4 }}
+                            >
                               <strong>{it.enunciadoQuestao}:</strong>{" "}
-                              {it.tipo === "escala" ? `Nota ${it.respostaNumero}/5` : it.respostaTexto}
+                              {it.tipo === "escala"
+                                ? `Nota ${it.respostaNumero}/5`
+                                : it.respostaTexto}
                             </p>
                           ))}
                         </div>
@@ -596,15 +650,19 @@ export default function App() {
                 </div>
               )}
 
-              {/* MODAL INLINE DE CONVOCAÇÃO */}
+              {/* PAINEL INLINE DE CONVOCAÇÃO */}
               {avaliacaoConvocando && (
                 <div className="hud-panel">
                   <div className="hud-panel-header gold">
-                    <span>JOGADORES ELEGÍVEIS — {avaliacaoConvocando.jogoAvaliado}</span>
+                    <span>
+                      JOGADORES ELEGÍVEIS — {avaliacaoConvocando.jogoAvaliado}
+                    </span>
                     <div style={{ display: "flex", gap: 8 }}>
                       <button
                         className="btn-arcade btn-mint"
-                        onClick={() => handleSincronizarConvocados(avaliacaoConvocando.codigo)}
+                        onClick={() =>
+                          handleSincronizarConvocados(avaliacaoConvocando.codigo)
+                        }
                       >
                         CONVOCAR TODOS ELEGÍVEIS
                       </button>
@@ -629,7 +687,9 @@ export default function App() {
                       <tbody>
                         {elegiveisJogo.map((ej) => (
                           <tr key={ej.emailAvaliador}>
-                            <td>{ej.nomeAvaliador} ({ej.emailAvaliador})</td>
+                            <td>
+                              {ej.nomeAvaliador} ({ej.emailAvaliador})
+                            </td>
                             <td>{ej.dataJogatina}</td>
                             <td>{ej.requisitado ? "Sim" : "Não"}</td>
                             <td>{ej.jaRespondeu ? "Sim" : "Pendente"}</td>
@@ -645,29 +705,53 @@ export default function App() {
               <div className="grid-cards">
                 {avaliacoesFiltradas.map((av) => (
                   <div key={av.codigo} className="hud-panel">
-                    <div className="hud-panel-header">
-                      <span>#{av.codigo} {av.jogoAvaliado}</span>
+                    <div className="hud-panel-header card-game-header">
+                      <span>
+                        #{av.codigo} {av.jogoAvaliado}
+                      </span>
                       <span>{av.dataAvaliacao}</span>
                     </div>
                     <div className="hud-panel-body">
                       <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
                         <GameCoverIcon jogo={av.jogoAvaliado} size={52} />
                         <div>
-                          <p style={{ fontSize: "0.85rem", marginBottom: 6 }}>{av.descricao}</p>
-                          <span style={{ color: "var(--gold)", fontWeight: 700 }}>
-                            Média: {av.mediaNotas ?? "Sem notas"} | Convocados: {av.totalRequisitados} | Respondidos: {av.totalAvaliadores}
+                          <p style={{ fontSize: "0.85rem", marginBottom: 6 }}>
+                            {av.descricao}
+                          </p>
+                          <span
+                            style={{
+                              color: "var(--sand-pastel)",
+                              fontWeight: 700,
+                            }}
+                          >
+                            Média: {av.mediaNotas ?? "Sem notas"} | Convocados:{" "}
+                            {av.totalRequisitados} | Respondidos:{" "}
+                            {av.totalAvaliadores}
                           </span>
                         </div>
                       </div>
 
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
+                          marginBottom: 12,
+                        }}
+                      >
                         {av.usuarioJogou ? (
-                          <span className="badge-hud badge-ok">ELEGÍVEL (JOGOU NA DATA)</span>
+                          <span className="badge-hud badge-ok">
+                            ELEGÍVEL (JOGOU NA DATA)
+                          </span>
                         ) : (
-                          <span className="badge-hud badge-no">INELEGÍVEL P/ ESTA DATA</span>
+                          <span className="badge-hud badge-no">
+                            INELEGÍVEL PARA ESTA DATA
+                          </span>
                         )}
                         {av.usuarioJaRespondeu && (
-                          <span className="badge-hud badge-warn">JÁ RESPONDIDO</span>
+                          <span className="badge-hud badge-warn">
+                            JÁ RESPONDIDO
+                          </span>
                         )}
                       </div>
 
@@ -678,19 +762,15 @@ export default function App() {
                           style={{ opacity: av.usuarioJogou ? 1 : 0.45 }}
                           onClick={() => abrirFormularioResposta(av)}
                         >
-                          {av.usuarioJaRespondeu ? "EDITAR RESPOSTA" : "RESPONDER"}
+                          {av.usuarioJaRespondeu
+                            ? "EDITAR RESPOSTA"
+                            : "RESPONDER"}
                         </button>
                         <button
                           className="btn-arcade btn-ghost"
                           onClick={() => abrirRespostasPublicas(av)}
                         >
                           VER RESPOSTAS
-                        </button>
-                        <button
-                          className="btn-arcade btn-gold"
-                          onClick={() => abrirPainelConvocacao(av)}
-                        >
-                          CONVOCADOS
                         </button>
                       </div>
                     </div>
@@ -700,7 +780,7 @@ export default function App() {
             </div>
           )}
 
-          {/* ================= ABA 2: MINHA JOGATINA (ÍCONE PS1) ================= */}
+          {/* ================= ABA 2: MINHA JOGATINA ================= */}
           {abaAtiva === "jogatina" && (
             <div className="hud-panel">
               <div className="hud-panel-header pink">
@@ -710,19 +790,42 @@ export default function App() {
               <div className="hud-panel-body">
                 <form
                   onSubmit={handleRegistrarJogatina}
-                  style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: 12, marginBottom: 20 }}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "2fr 1fr auto",
+                    gap: 12,
+                    marginBottom: 20,
+                  }}
                 >
-                  <input
-                    className="input-arcade"
+                  <select
+                    className="select-arcade"
                     required
-                    placeholder="Nome do jogo (ex: Overwatch, Hollow Knight)..."
+                    onInvalid={(e) =>
+                      aplicarMensagemValidacaoPt(e, {
+                        obrigatorio: "Por favor, selecione um jogo da lista.",
+                      })
+                    }
+                    onInput={limparMensagemValidacao}
                     value={novoJogoJogatina}
                     onChange={(e) => setNovoJogoJogatina(e.target.value)}
-                  />
+                  >
+                    <option value="">Selecione um jogo...</option>
+                    {jogosConhecidos.map((jogo) => (
+                      <option key={jogo} value={jogo}>
+                        {jogo}
+                      </option>
+                    ))}
+                  </select>
                   <input
                     type="date"
                     className="input-arcade"
                     required
+                    onInvalid={(e) =>
+                      aplicarMensagemValidacaoPt(e, {
+                        obrigatorio: "Por favor, selecione a data em que jogou.",
+                      })
+                    }
+                    onInput={limparMensagemValidacao}
                     value={novaDataJogatina}
                     onChange={(e) => setNovaDataJogatina(e.target.value)}
                   />
@@ -734,7 +837,6 @@ export default function App() {
                 <table className="table-arcade">
                   <thead>
                     <tr>
-                      <th>Capa</th>
                       <th>Jogo</th>
                       <th>Data Jogada</th>
                     </tr>
@@ -742,7 +844,6 @@ export default function App() {
                   <tbody>
                     {minhasJogatinas.map((j) => (
                       <tr key={`${j.emailUsuario}-${j.jogo}`}>
-                        <td><GameCoverIcon jogo={j.jogo} size={32} /></td>
                         <td>{j.jogo}</td>
                         <td>{j.dataJogatina}</td>
                       </tr>
@@ -753,131 +854,15 @@ export default function App() {
             </div>
           )}
 
-          {/* ================= ABA 3: CRIAR AVALIAÇÃO (6 QUESTÕES FIXAS) & QUESTÕES ================= */}
-          {abaAtiva === "nova-avaliacao" && (
-            <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 20 }}>
-              <div className="hud-panel">
-                <div className="hud-panel-header gold">
-                  <span>NOVA AVALIAÇÃO (6 QUESTÕES FIXAS)</span>
-                  <span>{formAvaliacao.enunciadosQuestoes.length}/6</span>
-                </div>
-                <form className="hud-panel-body" onSubmit={handleCriarAvaliacao}>
-                  <div style={{ marginBottom: 12 }}>
-                    <label>Jogo Avaliado</label>
-                    <input
-                      className="input-arcade"
-                      required
-                      value={formAvaliacao.jogoAvaliado}
-                      onChange={(e) =>
-                        setFormAvaliacao({ ...formAvaliacao, jogoAvaliado: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div style={{ marginBottom: 12 }}>
-                    <label>Data de Liberação da Avaliação</label>
-                    <input
-                      type="date"
-                      className="input-arcade"
-                      required
-                      value={formAvaliacao.dataAvaliacao}
-                      onChange={(e) =>
-                        setFormAvaliacao({ ...formAvaliacao, dataAvaliacao: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div style={{ marginBottom: 12 }}>
-                    <label>Descrição</label>
-                    <input
-                      className="input-arcade"
-                      required
-                      value={formAvaliacao.descricao}
-                      onChange={(e) =>
-                        setFormAvaliacao({ ...formAvaliacao, descricao: e.target.value })
-                      }
-                    />
-                  </div>
-
-                  <p style={{ color: "var(--mint)", marginBottom: 8 }}>
-                    Selecione exatamente 6 questões abaixo (não poderão ser alteradas depois):
-                  </p>
-                  <div style={{ maxHeight: 260, overflowY: "auto", marginBottom: 14 }}>
-                    {questoes.map((q) => {
-                      const marcada = formAvaliacao.enunciadosQuestoes.includes(q.enunciado);
-                      return (
-                        <label
-                          key={q.enunciado}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            padding: 6,
-                            borderBottom: "1px solid var(--mint-dim)",
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={marcada}
-                            onChange={() => toggleQuestaoNaAvaliacao(q.enunciado)}
-                          />
-                          <span>
-                            [{q.tipo.toUpperCase()}] {q.enunciado}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="btn-arcade btn-mint"
-                    disabled={formAvaliacao.enunciadosQuestoes.length !== 6}
-                  >
-                    CRIAR AVALIAÇÃO
-                  </button>
-                </form>
-              </div>
-
-              <div className="hud-panel">
-                <div className="hud-panel-header">
-                  <span>CADASTRAR NOVA QUESTÃO</span>
-                </div>
-                <form className="hud-panel-body" onSubmit={handleCriarQuestao}>
-                  <div style={{ marginBottom: 12 }}>
-                    <label>Enunciado (máx. 150 caracteres)</label>
-                    <input
-                      className="input-arcade"
-                      maxLength={150}
-                      required
-                      value={formQuestao.enunciado}
-                      onChange={(e) =>
-                        setFormQuestao({ ...formQuestao, enunciado: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div style={{ marginBottom: 12 }}>
-                    <label>Tipo</label>
-                    <select
-                      className="select-arcade"
-                      value={formQuestao.tipo}
-                      onChange={(e) =>
-                        setFormQuestao({ ...formQuestao, tipo: e.target.value })
-                      }
-                    >
-                      <option value="escala">Escala (1 a 5)</option>
-                      <option value="livre">Texto Livre</option>
-                    </select>
-                  </div>
-                  <button type="submit" className="btn-arcade btn-pink">
-                    ADICIONAR QUESTÃO
-                  </button>
-                </form>
-              </div>
-            </div>
-          )}
-
-          {/* ================= ABA 4: JOGADORES ================= */}
+          {/* ================= ABA 3: JOGADORES ================= */}
           {abaAtiva === "usuarios" && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr", gap: 20 }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1.7fr",
+                gap: 20,
+              }}
+            >
               <div className="hud-panel">
                 <div className="hud-panel-header">
                   <span>NOVO JOGADOR</span>
@@ -889,8 +874,16 @@ export default function App() {
                       type="email"
                       className="input-arcade"
                       required
+                      onInvalid={(e) =>
+                        aplicarMensagemValidacaoPt(e, {
+                          obrigatorio: "Por favor, informe o e-mail do jogador.",
+                        })
+                      }
+                      onInput={limparMensagemValidacao}
                       value={formUsuario.email}
-                      onChange={(e) => setFormUsuario({ ...formUsuario, email: e.target.value })}
+                      onChange={(e) =>
+                        setFormUsuario({ ...formUsuario, email: e.target.value })
+                      }
                     />
                   </div>
                   <div style={{ marginBottom: 10 }}>
@@ -898,20 +891,38 @@ export default function App() {
                     <input
                       className="input-arcade"
                       required
+                      onInvalid={(e) =>
+                        aplicarMensagemValidacaoPt(e, {
+                          obrigatorio: "Por favor, informe o nome do jogador.",
+                        })
+                      }
+                      onInput={limparMensagemValidacao}
                       value={formUsuario.nome}
-                      onChange={(e) => setFormUsuario({ ...formUsuario, nome: e.target.value })}
+                      onChange={(e) =>
+                        setFormUsuario({ ...formUsuario, nome: e.target.value })
+                      }
                     />
                   </div>
                   <div style={{ marginBottom: 10 }}>
-                    <label>Idade (12 a 100)</label>
+                    <label>Idade</label>
                     <input
                       type="number"
                       min={12}
                       max={100}
                       className="input-arcade"
                       required
+                      onInvalid={(e) =>
+                        aplicarMensagemValidacaoPt(e, {
+                          obrigatorio: "Por favor, informe a idade.",
+                          minimo: "A idade deve ser maior ou igual a 12.",
+                          maximo: "A idade deve ser menor ou igual a 100.",
+                        })
+                      }
+                      onInput={limparMensagemValidacao}
                       value={formUsuario.idade}
-                      onChange={(e) => setFormUsuario({ ...formUsuario, idade: e.target.value })}
+                      onChange={(e) =>
+                        setFormUsuario({ ...formUsuario, idade: e.target.value })
+                      }
                     />
                   </div>
                   <div style={{ marginBottom: 14 }}>
@@ -919,7 +930,9 @@ export default function App() {
                     <select
                       className="select-arcade"
                       value={formUsuario.genero}
-                      onChange={(e) => setFormUsuario({ ...formUsuario, genero: e.target.value })}
+                      onChange={(e) =>
+                        setFormUsuario({ ...formUsuario, genero: e.target.value })
+                      }
                     >
                       <option value="Masculino">Masculino</option>
                       <option value="Feminino">Feminino</option>
@@ -945,6 +958,7 @@ export default function App() {
                         <th>E-mail</th>
                         <th>Idade</th>
                         <th>Gênero</th>
+                        <th style={{ textAlign: "center" }}>Ações</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -954,6 +968,16 @@ export default function App() {
                           <td>{u.email}</td>
                           <td>{u.idade}</td>
                           <td>{u.genero}</td>
+                          <td style={{ textAlign: "center" }}>
+                            <button
+                              type="button"
+                              className="btn-arcade btn-danger"
+                              onClick={() => setUsuarioParaExcluir(u)}
+                              title={`Excluir ${u.nome}`}
+                            >
+                              EXCLUIR
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -963,28 +987,58 @@ export default function App() {
             </div>
           )}
 
-          {/* ================= ABA 5: OS 4 RELATÓRIOS COM GRÁFICOS E TABELAS ================= */}
+          {/* ================= ABA 4: OS 4 RELATÓRIOS COM GRÁFICOS E TABELAS ================= */}
           {abaAtiva === "relatorios" && (
             <div>
               {resumo && (
                 <div className="hud-panel">
                   <div className="hud-panel-header gold">
-                    <span>PLACAR GERAL DO SISTEMA (HIGH-SCORE SQL)</span>
+                    <span>RESUMO GERAL DO SISTEMA</span>
                   </div>
                   <div
                     className="hud-panel-body"
-                    style={{ display: "flex", justifyContent: "space-around", flexWrap: "wrap", gap: 12 }}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-around",
+                      flexWrap: "wrap",
+                      gap: 12,
+                    }}
                   >
-                    <div>USERS: <strong style={{ color: "var(--mint)" }}>{resumo.totalUsuarios}</strong></div>
-                    <div>JOGATINAS: <strong style={{ color: "var(--pink)" }}>{resumo.totalJogatinas}</strong></div>
-                    <div>AVALIAÇÕES: <strong style={{ color: "var(--gold)" }}>{resumo.totalAvaliacoes}</strong></div>
-                    <div>RESPOSTAS ESCALA: <strong style={{ color: "var(--mint)" }}>{resumo.totalRespostasEscala}</strong></div>
-                    <div>RESPOSTAS LIVRES: <strong style={{ color: "var(--pink)" }}>{resumo.totalRespostasLivre}</strong></div>
+                    <div>
+                      USUÁRIOS:{" "}
+                      <strong style={{ color: "var(--teal-pastel)" }}>
+                        {resumo.totalUsuarios}
+                      </strong>
+                    </div>
+                    <div>
+                      JOGATINAS:{" "}
+                      <strong style={{ color: "var(--coral-pastel)" }}>
+                        {resumo.totalJogatinas}
+                      </strong>
+                    </div>
+                    <div>
+                      AVALIAÇÕES:{" "}
+                      <strong style={{ color: "var(--sand-pastel)" }}>
+                        {resumo.totalAvaliacoes}
+                      </strong>
+                    </div>
+                    <div>
+                      RESPOSTAS ESCALA:{" "}
+                      <strong style={{ color: "var(--teal-pastel)" }}>
+                        {resumo.totalRespostasEscala}
+                      </strong>
+                    </div>
+                    <div>
+                      RESPOSTAS LIVRES:{" "}
+                      <strong style={{ color: "var(--coral-pastel)" }}>
+                        {resumo.totalRespostasLivre}
+                      </strong>
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* RELATÓRIO 1: MÉDIA DE CADA JOGO VS DEMAIS JOGOS (BARRAS) */}
+              {/* RELATÓRIO 1: MÉDIA DE CADA JOGO VS DEMAIS JOGOS */}
               <div className="hud-panel">
                 <div className="hud-panel-header">
                   <span>RELATÓRIO 1 — MÉDIA POR AVALIAÇÃO VS. DEMAIS JOGOS</span>
@@ -993,20 +1047,37 @@ export default function App() {
                   <div style={{ width: "100%", height: 280, marginBottom: 16 }}>
                     <ResponsiveContainer>
                       <BarChart data={relMediaJogos}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(110,231,183,0.15)" />
-                        <XAxis dataKey="jogoAvaliado" stroke="#f1f5f9" />
-                        <YAxis domain={[0, 5]} stroke="#f1f5f9" />
-                        <Tooltip contentStyle={{ backgroundColor: "rgba(25, 27, 28, 0.92)", borderColor: "#c1ab85", color: "#efeae1" }} />
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          stroke="rgba(193, 171, 133, 0.16)"
+                        />
+                        <XAxis dataKey="jogoAvaliado" stroke="#efeae1" />
+                        <YAxis domain={[0, 5]} stroke="#efeae1" />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: "rgba(25, 27, 28, 0.92)",
+                            borderColor: "#c1ab85",
+                            color: "#efeae1",
+                          }}
+                        />
                         <Legend />
-                        <Bar dataKey="mediaAvaliacao" name="Média do Jogo" fill="#d97870" />
-                        <Bar dataKey="mediaDemaisJogos" name="Média dos Demais" fill="#7aa3a3" />
+                        <Bar
+                          dataKey="mediaAvaliacao"
+                          name="Média do Jogo"
+                          fill="#d97870"
+                        />
+                        <Bar
+                          dataKey="mediaDemaisJogos"
+                          name="Média dos Demais"
+                          fill="#7aa3a3"
+                        />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                   <table className="table-arcade">
                     <thead>
                       <tr>
-                        <th>Rank</th>
+                        <th>Posição</th>
                         <th>Jogo</th>
                         <th>Data</th>
                         <th>Média Jogo</th>
@@ -1030,29 +1101,38 @@ export default function App() {
                 </div>
               </div>
 
-              {/* RELATÓRIO 2: DISTRIBUIÇÃO DE GÊNEROS (PIZZA) */}
+              {/* RELATÓRIO 2: DISTRIBUIÇÃO DE GÊNEROS (SEM O COMPONENTE CELL) */}
               <div className="hud-panel">
                 <div className="hud-panel-header pink">
                   <span>RELATÓRIO 2 — DISTRIBUIÇÃO DE GÊNEROS DOS USUÁRIOS</span>
                 </div>
-                <div className="hud-panel-body" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+                <div
+                  className="hud-panel-body"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: 20,
+                  }}
+                >
                   <div style={{ width: "100%", height: 260 }}>
                     <ResponsiveContainer>
                       <PieChart>
                         <Pie
-                          data={relGeneros}
+                          data={relGenerosComCor}
                           dataKey="totalUsuarios"
                           nameKey="genero"
                           cx="50%"
                           cy="50%"
                           outerRadius={90}
                           label
-                        >
-                          {relGeneros.map((_, idx) => (
-                            <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip contentStyle={{ backgroundColor: "rgba(25, 27, 28, 0.92)", borderColor: "#c1ab85", color: "#efeae1" }} />
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: "rgba(25, 27, 28, 0.92)",
+                            borderColor: "#c1ab85",
+                            color: "#efeae1",
+                          }}
+                        />
                         <Legend />
                       </PieChart>
                     </ResponsiveContainer>
@@ -1083,19 +1163,38 @@ export default function App() {
               {/* RELATÓRIO 3: ANONIMATO VS IDENTIFICADOS */}
               <div className="hud-panel">
                 <div className="hud-panel-header gold">
-                  <span>RELATÓRIO 3 — ANÔNIMOS VS. IDENTIFICADOS POR AVALIAÇÃO</span>
+                  <span>
+                    RELATÓRIO 3 — ANÔNIMOS VS. IDENTIFICADOS POR AVALIAÇÃO
+                  </span>
                 </div>
                 <div className="hud-panel-body">
                   <div style={{ width: "100%", height: 260, marginBottom: 16 }}>
                     <ResponsiveContainer>
                       <BarChart data={relAnonimato}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(110,231,183,0.15)" />
-                        <XAxis dataKey="jogoAvaliado" stroke="#f1f5f9" />
-                        <YAxis stroke="#f1f5f9" />
-                        <Tooltip contentStyle={{ backgroundColor: "rgba(25, 27, 28, 0.92)", borderColor: "#c1ab85", color: "#efeae1" }} />
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          stroke="rgba(193, 171, 133, 0.16)"
+                        />
+                        <XAxis dataKey="jogoAvaliado" stroke="#efeae1" />
+                        <YAxis stroke="#efeae1" />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: "rgba(25, 27, 28, 0.92)",
+                            borderColor: "#c1ab85",
+                            color: "#efeae1",
+                          }}
+                        />
                         <Legend />
-                        <Bar dataKey="qtdAnonimos" name="Anônimos" fill="#d97870" />
-                        <Bar dataKey="qtdIdentificados" name="Identificados" fill="#dfd0b4" />
+                        <Bar
+                          dataKey="qtdAnonimos"
+                          name="Anônimos"
+                          fill="#d97870"
+                        />
+                        <Bar
+                          dataKey="qtdIdentificados"
+                          name="Identificados"
+                          fill="#dfd0b4"
+                        />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -1112,7 +1211,9 @@ export default function App() {
                     <tbody>
                       {relAnonimato.map((a) => (
                         <tr key={a.codigoAvaliacao}>
-                          <td>#{a.codigoAvaliacao} {a.jogoAvaliado}</td>
+                          <td>
+                            #{a.codigoAvaliacao} {a.jogoAvaliado}
+                          </td>
                           <td>{a.totalParticipantes}</td>
                           <td>{a.qtdAnonimos}</td>
                           <td>{a.qtdIdentificados}</td>
@@ -1127,17 +1228,32 @@ export default function App() {
               {/* RELATÓRIO 4: QUEM AINDA NÃO RESPONDEU */}
               <div className="hud-panel">
                 <div className="hud-panel-header">
-                  <span>RELATÓRIO 4 — CONVOCADOS PENDENTES POR AVALIAÇÃO (LEFT JOIN)</span>
+                  <span>
+                    RELATÓRIO 4 — CONVOCADOS PENDENTES POR AVALIAÇÃO
+                  </span>
                 </div>
                 <div className="hud-panel-body">
                   <div style={{ width: "100%", height: 240, marginBottom: 16 }}>
                     <ResponsiveContainer>
                       <BarChart data={pendentesPorJogoChart}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(110,231,183,0.15)" />
-                        <XAxis dataKey="avaliacao" stroke="#f1f5f9" />
-                        <YAxis allowDecimals={false} stroke="#f1f5f9" />
-                        <Tooltip contentStyle={{ backgroundColor: "rgba(25, 27, 28, 0.92)", borderColor: "#c1ab85", color: "#efeae1" }} />
-                        <Bar dataKey="pendentes" name="Pendentes" fill="#7aa3a3" />
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          stroke="rgba(193, 171, 133, 0.16)"
+                        />
+                        <XAxis dataKey="avaliacao" stroke="#efeae1" />
+                        <YAxis allowDecimals={false} stroke="#efeae1" />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: "rgba(25, 27, 28, 0.92)",
+                            borderColor: "#c1ab85",
+                            color: "#efeae1",
+                          }}
+                        />
+                        <Bar
+                          dataKey="pendentes"
+                          name="Pendentes"
+                          fill="#7aa3a3"
+                        />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -1153,7 +1269,9 @@ export default function App() {
                     <tbody>
                       {relPendentes.map((p) => (
                         <tr key={`${p.codigoAvaliacao}-${p.emailUsuario}`}>
-                          <td>#{p.codigoAvaliacao} {p.jogoAvaliado}</td>
+                          <td>
+                            #{p.codigoAvaliacao} {p.jogoAvaliado}
+                          </td>
                           <td>{p.nomeUsuario}</td>
                           <td>{p.emailUsuario}</td>
                           <td>{p.dataJogada ?? "Sem registro"}</td>
@@ -1167,6 +1285,61 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* ================= MODAL DE CONFIRMAÇÃO DE EXCLUSÃO ================= */}
+      {usuarioParaExcluir && (
+        <div
+          className="modal-backdrop"
+          onClick={() => !excluindoUsuario && setUsuarioParaExcluir(null)}
+        >
+          <div
+            className="modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="hud-panel-header pink">
+              <span>CONFIRMAR EXCLUSÃO DE JOGADOR</span>
+            </div>
+            <div className="hud-panel-body">
+              <p style={{ marginBottom: 10, lineHeight: 1.5 }}>
+                Tem certeza que deseja excluir o jogador{" "}
+                <strong style={{ color: "var(--sand-pastel)" }}>
+                  {usuarioParaExcluir.nome}
+                </strong>{" "}
+                (<code>{usuarioParaExcluir.email}</code>)?
+              </p>
+              <p
+                style={{
+                  fontSize: "0.8rem",
+                  color: "var(--coral-pastel)",
+                  marginBottom: 18,
+                  lineHeight: 1.45,
+                }}
+              >
+                Esta ação não pode ser desfeita e removerá também todas as jogatinas, convocações e respostas vinculadas a este jogador.
+              </p>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn-arcade btn-ghost"
+                  disabled={excluindoUsuario}
+                  onClick={() => setUsuarioParaExcluir(null)}
+                >
+                  CANCELAR
+                </button>
+                <button
+                  type="button"
+                  className="btn-arcade btn-danger"
+                  style={{ padding: "9px 14px", fontSize: "0.76rem" }}
+                  disabled={excluindoUsuario}
+                  onClick={handleConfirmarExclusaoUsuario}
+                >
+                  {excluindoUsuario ? "EXCLUINDO..." : "CONFIRMAR EXCLUSÃO"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

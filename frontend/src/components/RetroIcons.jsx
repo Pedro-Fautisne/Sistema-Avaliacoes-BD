@@ -32,18 +32,6 @@ export function RetroPcIcon({ size = 28 }) {
   );
 }
 
-export function CartridgeIcon({ size = 28 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges">
-      <rect x="3" y="2" width="10" height="12" fill="#7aa3a3" />
-      <rect x="4" y="3" width="8" height="6" fill="#1e2425" />
-      <rect x="5" y="4" width="6" height="2" fill="#d97870" />
-      <rect x="5" y="7" width="4" height="1" fill="#dfd0b4" />
-      <rect x="5" y="11" width="6" height="2" fill="#3e6868" />
-    </svg>
-  );
-}
-
 export function TrophyIcon({ size = 28 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges">
@@ -52,6 +40,24 @@ export function TrophyIcon({ size = 28 }) {
       <rect x="12" y="3" width="2" height="3" fill="#c1ab85" />
       <rect x="6" y="8" width="4" height="3" fill="#c1ab85" />
       <rect x="4" y="11" width="8" height="2" fill="#c95b52" />
+    </svg>
+  );
+}
+
+export function JoystickIcon({ size = 28 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges">
+      {/* Esfera vermelha do manche */}
+      <rect x="6" y="2" width="4" height="4" fill="#c95b52" />
+      <rect x="7" y="2" width="1" height="1" fill="#f0b2ad" />
+      {/* Haste metálica */}
+      <rect x="7" y="6" width="2" height="4" fill="#dfd0b4" />
+      {/* Base do joystick */}
+      <rect x="2" y="10" width="12" height="4" fill="#4c7c7c" />
+      <rect x="2" y="10" width="12" height="1" fill="#7aa3a3" />
+      <rect x="2" y="13" width="12" height="1" fill="#263838" />
+      {/* Botão arcade na base */}
+      <rect x="11" y="9" width="2" height="1" fill="#d97870" />
     </svg>
   );
 }
@@ -134,8 +140,9 @@ export function GameCoverIcon({ jogo, size = 34 }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        fontFamily: "var(--font-pixel)",
-        fontSize: size > 36 ? "0.72rem" : "0.52rem",
+        fontFamily: "var(--font-display)",
+        fontWeight: 700,
+        fontSize: size > 36 ? "0.9rem" : "0.68rem",
         color: "#dfd0b4",
       }}
     >

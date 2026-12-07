@@ -1,7 +1,8 @@
-const BASE_URL = "http://localhost:8080/api";
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:8080/api";
 
-async function request(path, options = {}) {
-  const response = await fetch(`${BASE_URL}${path}`, {
+async function request(endpoint, options = {}) {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     headers: {
       "Content-Type": "application/json",
       ...(options.headers || {}),
@@ -9,74 +10,119 @@ async function request(path, options = {}) {
     ...options,
   });
 
-  if (!response.ok) {
-    let mensagem = `Erro HTTP ${response.status}`;
-    try {
-      const data = await response.json();
-      mensagem = data.mensagem || data.message || data.error || mensagem;
-    } catch {
-      // ignora corpo vazio
-    }
-    throw new Error(mensagem);
+  if (response.status === 204) {
+    return null;
   }
 
-  if (response.status === 204) return null;
   const text = await response.text();
-  return text ? JSON.parse(text) : null;
+  let data = null;
+
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { message: text };
+    }
+  }
+
+  if (!response.ok) {
+    const mensagemErro =
+      data?.erro ||
+      data?.message ||
+      data?.error ||
+      `Erro na requisição (${response.status})`;
+    throw new Error(mensagemErro);
+  }
+
+  return data;
 }
 
 export const api = {
-  // Usuários
+  // ================= USUÁRIOS (UsuarioController) =================
   listarUsuarios: () => request("/usuarios"),
-  cadastrarUsuario: (usuario) =>
-    request("/usuarios", { method: "POST", body: JSON.stringify(usuario) }),
 
-  // Jogatinas
+  loginSimples: (email) =>
+    request(`/usuarios/login?email=${encodeURIComponent(email)}`),
+
+  cadastrarUsuario: (usuario) =>
+    request("/usuarios", {
+      method: "POST",
+      body: JSON.stringify(usuario),
+    }),
+
+  excluirUsuario: (email) =>
+    request(`/usuarios/${encodeURIComponent(email)}`, {
+      method: "DELETE",
+    }),
+
+    
+  // ================= JOGATINAS (JogatinaController) =================
+  listarJogosConhecidos: () => request("/jogatinas/jogos"),
+
   listarJogatinasUsuario: (emailUsuario) =>
     request(`/jogatinas?emailUsuario=${encodeURIComponent(emailUsuario)}`),
-  listarJogosConhecidos: () => request("/jogatinas/jogos"),
+
   registrarJogatina: (jogatina) =>
-    request("/jogatinas", { method: "POST", body: JSON.stringify(jogatina) }),
+    request("/jogatinas", {
+      method: "POST",
+      body: JSON.stringify(jogatina),
+    }),
 
-  // Questões
-  listarQuestoes: (tipo = "") =>
-    request(`/questoes${tipo ? `?tipo=${encodeURIComponent(tipo)}` : ""}`),
-  cadastrarQuestao: (questao) =>
-    request("/questoes", { method: "POST", body: JSON.stringify(questao) }),
 
-  // Avaliações & Convocações
-  listarAvaliacoes: (email = "") =>
-    request(`/avaliacoes${email ? `?email=${encodeURIComponent(email)}` : ""}`),
-  criarAvaliacao: (payload) =>
-    request("/avaliacoes", { method: "POST", body: JSON.stringify(payload) }),
-  listarJogadoresDoJogo: (codigo) =>
-    request(`/avaliacoes/${codigo}/requisitados`),
-  convocarAvaliador: (codigo, payload) =>
-    request(`/avaliacoes/${codigo}/requisitados`, {
+  // ================= AVALIAÇÕES & CONVOCAÇÕES (AvaliacaoController) =================
+  listarAvaliacoes: (emailUsuario) => {
+    const query = emailUsuario
+      ? `?emailUsuario=${encodeURIComponent(emailUsuario)}`
+      : "";
+    return request(`/avaliacoes${query}`);
+  },
+
+  buscarAvaliacao: (codigoAvaliacao, emailUsuario) => {
+    const query = emailUsuario
+      ? `?emailUsuario=${encodeURIComponent(emailUsuario)}`
+      : "";
+    return request(`/avaliacoes/${codigoAvaliacao}${query}`);
+  },
+
+  listarJogadoresDoJogo: (codigoAvaliacao) =>
+    request(`/avaliacoes/${codigoAvaliacao}/jogadores`),
+
+  requisitarAvaliador: (codigoAvaliacao, emailAvaliador, anonimato = false) =>
+    request(`/avaliacoes/${codigoAvaliacao}/requisitar`, {
+      method: "POST",
+      body: JSON.stringify({ emailAvaliador, anonimato }),
+    }),
+
+  sincronizarElegiveis: (codigoAvaliacao) =>
+    request(`/avaliacoes/${codigoAvaliacao}/sincronizar`, {
+      method: "POST",
+    }),
+
+
+  // ================= RESPOSTAS (RespostaController) =================
+  submeterRespostas: (codigoAvaliacao, payload) =>
+    request(`/avaliacoes/${codigoAvaliacao}/respostas`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  sincronizarElegiveis: (codigo) =>
-    request(`/avaliacoes/${codigo}/requisitados/sincronizar`, {
-      method: "POST",
-    }),
 
-  // Respostas
-  submeterRespostas: (codigo, submissao) =>
-    request(`/avaliacoes/${codigo}/respostas`, {
-      method: "POST",
-      body: JSON.stringify(submissao),
-    }),
-  listarRespostasPublicas: (codigo) =>
-    request(`/avaliacoes/${codigo}/respostas/publicas`),
+  buscarMinhasRespostas: (codigoAvaliacao, emailUsuario) =>
+    request(
+      `/avaliacoes/${codigoAvaliacao}/respostas?emailUsuario=${encodeURIComponent(emailUsuario)}`
+    ),
 
-  // Os 4 Relatórios
+  listarRespostasPublicas: (codigoAvaliacao) =>
+    request(`/avaliacoes/${codigoAvaliacao}/respostas/publicas`),
+
+
+  // ================= RELATÓRIOS (RelatorioController) =================
   obterResumo: () => request("/relatorios/resumo"),
-  relatorioMediaJogos: (params = "") =>
-    request(`/relatorios/media-jogos${params}`),
-  relatorioGeneros: (params = "") => request(`/relatorios/generos${params}`),
-  relatorioAnonimato: (params = "") =>
-    request(`/relatorios/anonimato${params}`),
-  relatorioPendentes: (params = "") =>
-    request(`/relatorios/pendentes${params}`),
+
+  relatorioMediaJogos: () => request("/relatorios/media-jogos"),
+
+  relatorioGeneros: () => request("/relatorios/generos"),
+
+  relatorioAnonimato: () => request("/relatorios/anonimato"),
+
+  relatorioPendentes: () => request("/relatorios/pendentes"),
 };

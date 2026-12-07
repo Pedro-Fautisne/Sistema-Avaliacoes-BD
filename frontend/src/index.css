@@ -1,7 +1,7 @@
 :root {
   --bg-charcoal: #191b1c;
   --bg-surface: rgba(42, 52, 53, 0.56);
-  --bg-surface-strong: rgba(29, 34, 35, 0.82);
+  --bg-surface-strong: rgba(29, 34, 35, 0.94);
   --bg-input: rgba(20, 22, 23, 0.72);
 
   --teal: #4c7c7c;
@@ -16,6 +16,7 @@
   --border-soft: rgba(193, 171, 133, 0.28);
 
   --font-pixel: "Press Start 2P", monospace;
+  --font-display: "Lexend", sans-serif;
   --font-jp: "Shippori Mincho", "DotGothic16", serif;
   --font-mono: "JetBrains Mono", monospace;
 }
@@ -62,27 +63,29 @@ body {
   flex-wrap: wrap;
 }
 
+/* Fonte pixelada no título */
 .banner-title {
   font-family: var(--font-pixel);
-  font-size: clamp(0.95rem, 2vw, 1.4rem);
+  font-size: clamp(1.05rem, 2.2vw, 1.65rem);
   color: var(--sand-pastel);
   letter-spacing: 2px;
-  text-shadow: 2px 2px 0px #0d0e0f;
+  text-transform: uppercase;
+  text-shadow: 3px 3px 0px #0d0e0f;
 }
 
-/* Kanji "Jogos Eletrônicos" 電子遊戯 com sombra preta */
+/* Kanji japonês */
 .kanji-3d {
   font-family: var(--font-jp);
   font-size: clamp(2.3rem, 3.8vw, 3.4rem);
   font-weight: 800;
-  color: var(--coral-pastel);
+  color: var(--coral);
   line-height: 1;
   letter-spacing: 3px;
   background: transparent;
   border: none;
   padding: 0;
   text-shadow:
-    3px 3px 0px #0b0c0d,
+    3px 3px 0px #7a7368,
     5px 5px 12px rgba(0, 0, 0, 0.85);
   display: inline-block;
   user-select: none;
@@ -93,18 +96,19 @@ body {
   backdrop-filter: blur(8px);
   border: 1px solid var(--border-soft);
   border-radius: 10px;
-  padding: 8px 12px;
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-width: 260px;
+  gap: 6px;
+  min-width: 280px;
 }
 
+/* Fonte pixelada no detalhe "LISTA DE JOGADORES" */
 .player-hud-label {
   font-family: var(--font-pixel);
-  font-size: 0.55rem;
+  font-size: 0.56rem;
   color: var(--sand);
-  letter-spacing: 0.5px;
+  letter-spacing: 0.8px;
 }
 
 /* ================= LAYOUT COM RAIL VERTICAL ================= */
@@ -114,7 +118,7 @@ body {
 }
 
 .vertical-game-rail {
-  width: 82px;
+  width: 84px;
   flex-shrink: 0;
   background: rgba(24, 27, 28, 0.76);
   backdrop-filter: blur(10px);
@@ -139,16 +143,17 @@ body {
 }
 
 .rail-section-tag {
-  font-family: var(--font-pixel);
-  font-size: 0.46rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.66rem;
   color: var(--sand);
   text-align: center;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.8px;
 }
 
 .rail-icon-btn {
-  width: 58px;
-  height: 58px;
+  width: 60px;
+  height: 60px;
   border-radius: 12px;
   background: rgba(62, 104, 104, 0.24);
   border: 1px solid rgba(193, 171, 133, 0.22);
@@ -157,7 +162,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   cursor: pointer;
   transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
   padding: 4px;
@@ -176,10 +181,11 @@ body {
 }
 
 .rail-btn-caption {
-  font-size: 0.56rem;
+  font-family: var(--font-display);
+  font-size: 0.54rem;
   font-weight: 600;
   color: var(--sand-pastel);
-  max-width: 52px;
+  max-width: 58px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -208,14 +214,26 @@ body {
 .hud-panel-header {
   background: rgba(62, 104, 104, 0.78);
   color: var(--text-light);
-  font-family: var(--font-pixel);
-  font-size: 0.68rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.88rem;
+  letter-spacing: 0.5px;
   padding: 11px 16px;
   border-bottom: 1px solid var(--border-soft);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+/* Fonte pixelada apenas no nome e data dos jogos dentro dos cards */
+.hud-panel-header.card-game-header {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 0.60rem;
+  letter-spacing: 0.3px;
+  line-height: 1.4;
+  padding: 13px 15px;
 }
 
 .hud-panel-header.pink {
@@ -234,9 +252,11 @@ body {
 
 /* Botões retrô foscos */
 .btn-arcade {
-  font-family: var(--font-pixel);
-  font-size: 0.6rem;
-  padding: 9px 13px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.76rem;
+  letter-spacing: 0.4px;
+  padding: 9px 14px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   cursor: pointer;
@@ -254,6 +274,11 @@ body {
   transform: translateY(1px);
 }
 
+.btn-arcade:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .btn-mint {
   background: var(--teal);
   color: var(--text-light);
@@ -264,6 +289,14 @@ body {
   background: var(--coral);
   color: #fdfaf5;
   border-color: var(--coral-pastel);
+}
+
+.btn-danger {
+  background: #b83b33;
+  color: #fff5f5;
+  border-color: #e06c64;
+  padding: 6px 11px;
+  font-size: 0.7rem;
 }
 
 .btn-gold {
@@ -299,7 +332,7 @@ body {
   border-color: var(--teal-pastel);
 }
 
-/* Tabelas Limpas */
+/* Tabelas */
 .table-arcade {
   width: 100%;
   border-collapse: collapse;
@@ -309,6 +342,8 @@ body {
 .table-arcade th {
   background: rgba(25, 27, 28, 0.6);
   color: var(--sand-pastel);
+  font-family: var(--font-display);
+  font-weight: 600;
   text-align: left;
   padding: 10px;
   border-bottom: 1px solid var(--border-soft);
@@ -323,6 +358,7 @@ body {
   display: inline-block;
   padding: 3px 8px;
   border-radius: 6px;
+  font-family: var(--font-display);
   font-size: 0.72rem;
   font-weight: 600;
 }
@@ -365,4 +401,28 @@ body {
 .alert-arcade.success {
   border-color: var(--teal-pastel);
   background: rgba(62, 104, 104, 0.34);
+}
+
+/* ================= MODAL DE CONFIRMAÇÃO ================= */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 12, 13, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 100;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 460px;
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--coral-pastel);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
 }
