@@ -99,9 +99,9 @@ HAVING COUNT(ca.email_avaliador) >= 1
 ORDER BY a.codigo_avaliacao ASC;
 
 -- ----------------------------------------------------------------------------
--- RELATÓRIO 4: Usuários convocados que ainda não responderam cada avaliação
+-- RELATÓRIO 4: Jogadores elegíveis que ainda não responderam cada avaliação
 -- Recursos SQL: JOIN, LEFT JOIN (junção externa com IS NULL),
---               WHERE (ILIKE), ORDER BY, FETCH FIRST
+--               WHERE (comparação de datas >=, ILIKE), ORDER BY, FETCH FIRST
 -- ----------------------------------------------------------------------------
 SELECT
     a.codigo_avaliacao,
@@ -110,22 +110,23 @@ SELECT
     u.nome AS nome_usuario,
     u.email AS email_usuario,
     j.data_jogada,
-    ca.anonimato
-FROM convocados_a_avaliar ca
+    COALESCE(ca.anonimato, FALSE) AS anonimato
+FROM jogatina j
 JOIN usuario u
-  ON LOWER(u.email) = LOWER(ca.email_avaliador)
+  ON LOWER(u.email) = LOWER(j.email_usuario)
 JOIN avaliacao a
-  ON a.codigo_avaliacao = ca.codigo_avaliacao
-LEFT JOIN jogatina j
-  ON LOWER(j.email_usuario) = LOWER(u.email)
- AND LOWER(TRIM(j.jogo)) = LOWER(TRIM(a.jogo_avaliado))
+  ON LOWER(TRIM(a.jogo_avaliado)) = LOWER(TRIM(j.jogo))
+LEFT JOIN convocados_a_avaliar ca
+  ON LOWER(ca.email_avaliador) = LOWER(u.email)
+ AND ca.codigo_avaliacao = a.codigo_avaliacao
 LEFT JOIN resposta_escala re
-  ON LOWER(re.email_avaliador) = LOWER(ca.email_avaliador)
- AND re.codigo_avaliacao = ca.codigo_avaliacao
+  ON LOWER(re.email_avaliador) = LOWER(u.email)
+ AND re.codigo_avaliacao = a.codigo_avaliacao
 LEFT JOIN resposta_livre rl
-  ON LOWER(rl.email_avaliador) = LOWER(ca.email_avaliador)
- AND rl.codigo_avaliacao = ca.codigo_avaliacao
-WHERE re.email_avaliador IS NULL
+  ON LOWER(rl.email_avaliador) = LOWER(u.email)
+ AND rl.codigo_avaliacao = a.codigo_avaliacao
+WHERE j.data_jogada >= a.data_avaliacao
+  AND re.email_avaliador IS NULL
   AND rl.email_avaliador IS NULL
   AND (u.nome ILIKE '%%' OR u.email ILIKE '%%')
 ORDER BY a.codigo_avaliacao ASC, u.nome ASC

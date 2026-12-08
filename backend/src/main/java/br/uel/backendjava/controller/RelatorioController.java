@@ -26,11 +26,6 @@ public class RelatorioController {
         this.relatorioDAO = relatorioDAO;
     }
 
-    @GetMapping("/resumo")
-    public ResumoGeralDTO resumo() throws SQLException {
-        return relatorioDAO.obterResumoGeral();
-    }
-
     /**
      * Relatório 1: Média das notas por avaliação comparada aos demais jogos (Gráfico de Barras).
      */

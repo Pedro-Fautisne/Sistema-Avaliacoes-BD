@@ -96,7 +96,6 @@ export default function App() {
   const [excluindoUsuario, setExcluindoUsuario] = useState(false);
 
   // Estados dos 4 Relatórios
-  const [resumo, setResumo] = useState(null);
   const [relMediaJogos, setRelMediaJogos] = useState([]);
   const [relGeneros, setRelGeneros] = useState([]);
   const [relAnonimato, setRelAnonimato] = useState([]);
@@ -149,14 +148,12 @@ export default function App() {
 
   async function carregarRelatorios() {
     try {
-      const [res, r1, r2, r3, r4] = await Promise.all([
-        api.obterResumo(),
+      const [r1, r2, r3, r4] = await Promise.all([
         api.relatorioMediaJogos(),
         api.relatorioGeneros(),
         api.relatorioAnonimato(),
         api.relatorioPendentes(),
       ]);
-      setResumo(res);
       setRelMediaJogos(r1 || []);
       setRelGeneros(r2 || []);
       setRelAnonimato(r3 || []);
@@ -741,7 +738,7 @@ export default function App() {
                       >
                         {av.usuarioJogou ? (
                           <span className="badge-hud badge-ok">
-                            ELEGÍVEL (JOGOU NA DATA)
+                            ELEGÍVEL PARA ESTA DATA
                           </span>
                         ) : (
                           <span className="badge-hud badge-no">
@@ -990,54 +987,6 @@ export default function App() {
           {/* ================= ABA 4: OS 4 RELATÓRIOS COM GRÁFICOS E TABELAS ================= */}
           {abaAtiva === "relatorios" && (
             <div>
-              {resumo && (
-                <div className="hud-panel">
-                  <div className="hud-panel-header gold">
-                    <span>RESUMO GERAL DO SISTEMA</span>
-                  </div>
-                  <div
-                    className="hud-panel-body"
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-around",
-                      flexWrap: "wrap",
-                      gap: 12,
-                    }}
-                  >
-                    <div>
-                      USUÁRIOS:{" "}
-                      <strong style={{ color: "var(--teal-pastel)" }}>
-                        {resumo.totalUsuarios}
-                      </strong>
-                    </div>
-                    <div>
-                      JOGATINAS:{" "}
-                      <strong style={{ color: "var(--coral-pastel)" }}>
-                        {resumo.totalJogatinas}
-                      </strong>
-                    </div>
-                    <div>
-                      AVALIAÇÕES:{" "}
-                      <strong style={{ color: "var(--sand-pastel)" }}>
-                        {resumo.totalAvaliacoes}
-                      </strong>
-                    </div>
-                    <div>
-                      RESPOSTAS ESCALA:{" "}
-                      <strong style={{ color: "var(--teal-pastel)" }}>
-                        {resumo.totalRespostasEscala}
-                      </strong>
-                    </div>
-                    <div>
-                      RESPOSTAS LIVRES:{" "}
-                      <strong style={{ color: "var(--coral-pastel)" }}>
-                        {resumo.totalRespostasLivre}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {/* RELATÓRIO 1: MÉDIA DE CADA JOGO VS DEMAIS JOGOS */}
               <div className="hud-panel">
                 <div className="hud-panel-header">

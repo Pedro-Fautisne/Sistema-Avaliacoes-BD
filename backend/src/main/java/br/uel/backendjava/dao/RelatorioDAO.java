@@ -26,32 +26,6 @@ public class RelatorioDAO {
         this.connectionFactory = connectionFactory;
     }
 
-    public ResumoGeralDTO obterResumoGeral() throws SQLException {
-        String sql = """
-                SELECT
-                    (SELECT COUNT(*) FROM usuario) AS total_usuarios,
-                    (SELECT COUNT(*) FROM jogatina) AS total_jogatinas,
-                    (SELECT COUNT(*) FROM avaliacao) AS total_avaliacoes,
-                    (SELECT COUNT(*) FROM questao) AS total_questoes,
-                    (SELECT COUNT(*) FROM resposta_escala) AS total_respostas_escala,
-                    (SELECT COUNT(*) FROM resposta_livre) AS total_respostas_livre
-                """;
-        ResumoGeralDTO dto = new ResumoGeralDTO();
-        try (Connection conn = connectionFactory.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                dto.setTotalUsuarios(rs.getInt("total_usuarios"));
-                dto.setTotalJogatinas(rs.getInt("total_jogatinas"));
-                dto.setTotalAvaliacoes(rs.getInt("total_avaliacoes"));
-                dto.setTotalQuestoes(rs.getInt("total_questoes"));
-                dto.setTotalRespostasEscala(rs.getInt("total_respostas_escala"));
-                dto.setTotalRespostasLivre(rs.getInt("total_respostas_livre"));
-            }
-        }
-        return dto;
-    }
-
     /**
      * Relatório 1: Média da nota, pelas avaliações, de cada jogo comparando com a média dos demais jogos (Gráfico de Barras).
      * Recursos SQL: JOIN, COUNT, AVG, GROUP BY, HAVING, Subconsulta, RANK(), ORDER BY, WHERE (BETWEEN, ILIKE).
@@ -310,22 +284,23 @@ public class RelatorioDAO {
                     u.nome AS nome_usuario,
                     u.email AS email_usuario,
                     j.data_jogada,
-                    ca.anonimato
-                FROM convocados_a_avaliar ca
+                    COALESCE(ca.anonimato, FALSE) AS anonimato
+                FROM jogatina j
                 JOIN usuario u
-                  ON LOWER(u.email) = LOWER(ca.email_avaliador)
+                  ON LOWER(u.email) = LOWER(j.email_usuario)
                 JOIN avaliacao a
-                  ON a.codigo_avaliacao = ca.codigo_avaliacao
-                LEFT JOIN jogatina j
-                  ON LOWER(j.email_usuario) = LOWER(u.email)
-                 AND LOWER(TRIM(j.jogo)) = LOWER(TRIM(a.jogo_avaliado))
+                  ON LOWER(TRIM(a.jogo_avaliado)) = LOWER(TRIM(j.jogo))
+                LEFT JOIN convocados_a_avaliar ca
+                  ON LOWER(ca.email_avaliador) = LOWER(u.email)
+                 AND ca.codigo_avaliacao = a.codigo_avaliacao
                 LEFT JOIN resposta_escala re
-                  ON LOWER(re.email_avaliador) = LOWER(ca.email_avaliador)
-                 AND re.codigo_avaliacao = ca.codigo_avaliacao
+                  ON LOWER(re.email_avaliador) = LOWER(u.email)
+                 AND re.codigo_avaliacao = a.codigo_avaliacao
                 LEFT JOIN resposta_livre rl
-                  ON LOWER(rl.email_avaliador) = LOWER(ca.email_avaliador)
-                 AND rl.codigo_avaliacao = ca.codigo_avaliacao
-                WHERE re.email_avaliador IS NULL
+                  ON LOWER(rl.email_avaliador) = LOWER(u.email)
+                 AND rl.codigo_avaliacao = a.codigo_avaliacao
+                WHERE j.data_jogada >= a.data_avaliacao
+                  AND re.email_avaliador IS NULL
                   AND rl.email_avaliador IS NULL
                   AND (u.nome ILIKE ? OR u.email ILIKE ?)
                   %s

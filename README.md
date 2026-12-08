@@ -12,8 +12,8 @@ backend em Java (Spring Boot + JDBC puro) e frontend em React + Vite.
 
 * **Natureza escolhida:** Pesquisa de satisfação ou opinião de jogos eletrônicos.
 * **Particularidade implementada:**
-  1. **Elegibilidade por histórico de jogatina:** o sistema registra na tabela `Jogatina` quais jogos cada usuário jogou e em qual data (`data_jogada`). Um jogador só pode responder a uma avaliação caso tenha jogado aquele título na data da criação da avaliação ou posteriormente (`data_jogada >= data_avaliacao`).
-  2. **Anonimato opcional:** cada avaliação reúne questões objetivas em escala (1 a 5) e questões de texto livre; ao responder, o avaliador pode optar por ocultar seu nome e e-mail na exibição pública (`anonimato = TRUE`).
+  1. **Elegibilidade por histórico:** o sistema registra na tabela `Jogatina` quais jogos cada usuário jogou e em qual data (`data_jogada`). Um jogador só pode responder a uma avaliação caso tenha jogado aquele título na data da criação da avaliação ou posteriormente (`data_jogada >= data_avaliacao`).
+  2. **Questões em escala e anonimato opcional:** cada avaliação reúne questões objetivas em escala (1 a 5) e questões de texto livre; ao responder, o avaliador pode optar por ocultar seu nome e e-mail na exibição pública (`anonimato = TRUE`).
 
 ## Como Rodar o Sistema
 
@@ -52,9 +52,13 @@ Cada relatório abaixo é apresentado na interface com gráfico (Recharts) e tab
   * **Subconsulta:** cálculo da média das notas das outras avaliações (`WHERE a_outros.codigo_avaliacao <> a.codigo_avaliacao`).
   * **Ordenação e ranking:** `RANK() OVER (ORDER BY AVG(re.nota) DESC)` e `ORDER BY`.
   * **Filtros diversos:** `WHERE` com intervalo de datas (`BETWEEN`) e filtro textual (`ILIKE`).
-* **Imagem da tela:**
+* **Imagem da tabela:**
 
   ![Relatório 1](docs/relatorio1.jpg)
+
+* **Gráfico do Relatório 1**
+
+  ![Relatório 1](docs/grafico1.jpg)
 
 * **SQL utilizado:**
   ```sql
@@ -116,9 +120,13 @@ Cada relatório abaixo é apresentado na interface com gráfico (Recharts) e tab
   * **Subconsulta:** contagem total de usuários na faixa etária para cálculo do percentual.
   * **Ordenação:** `ORDER BY total_usuarios DESC, u.genero ASC`.
   * **Filtros diversos:** `WHERE` com faixa etária (`BETWEEN 12 AND 100`).
-* **Imagem da tela:**
+* **Imagem da tabela:**
 
   ![Relatório 2](docs/relatorio2.jpg)
+
+* **Gráfico do Relatório 2**
+
+  ![Relatório 2](docs/grafico2.jpg)
 
 * **SQL utilizado:**
   ```sql
@@ -150,9 +158,13 @@ Cada relatório abaixo é apresentado na interface com gráfico (Recharts) e tab
   * **Agregação e agrupamento:** `COUNT`, `SUM(CASE WHEN ...)`, `GROUP BY` e `HAVING`.
   * **Ordenação:** `ORDER BY a.codigo_avaliacao ASC`.
   * **Filtros diversos:** `WHERE` com intervalo de datas (`BETWEEN`) e filtro por jogos (`IN`).
-* **Imagem da tela:**
+* **Imagem da tabela:**
 
   ![Relatório 3](docs/relatorio3.jpg)
+
+* **Gráfico do Relatório 3**
+
+  ![Relatório 3](docs/grafico3.jpg)
 
 * **SQL utilizado:**
   ```sql
@@ -181,45 +193,45 @@ Cada relatório abaixo é apresentado na interface com gráfico (Recharts) e tab
 
 ---
 
-### Relatório 4 — Usuários Convocados que Ainda Não Responderam
+### Relatório 4 — Jogadores elegíveis que ainda não responderam cada avaliação
 
-* **Objetivo:** Listar os usuários convocados que ainda não enviaram respostas (nem em escala, nem em texto livre) para cada avaliação, junto da data em que jogaram o título.
-* **Recursos SQL utilizados:**
-  * **Junção interna (`JOIN`):** ligando `convocados_a_avaliar`, `usuario` e `avaliacao`.
-  * **Junção externa (`LEFT JOIN`):** com `jogatina`, `resposta_escala` e `resposta_livre`, verificando `IS NULL` para encontrar os pendentes.
-  * **Ordenação e paginação:** `ORDER BY` e `FETCH FIRST 50 ROWS ONLY`.
-  * **Filtros diversos:** `WHERE` com `IS NULL`, busca textual (`ILIKE`) e filtro opcional por jogos (`IN`).
-* **Imagem da tela:**
+* **Objetivo:** Identificar os jogadores que jogaram cada título na data da avaliação ou posteriormente, mas ainda não enviaram suas respostas.
+* **Recursos SQL utilizados:** Junção interna (`JOIN`), junção externa (`LEFT JOIN` com `IS NULL`), filtros diversos (`WHERE` com comparação de datas `>=` e `ILIKE`) e ordenação/paginação (`ORDER BY` e `FETCH FIRST`).
+
+* **Imagem da tabela:**
 
   ![Relatório 4](docs/relatorio4.jpg)
 
-* **SQL utilizado:**
-  ```sql
-  SELECT
-      a.codigo_avaliacao,
-      a.jogo_avaliado,
-      a.data_avaliacao,
-      u.nome AS nome_usuario,
-      u.email AS email_usuario,
-      j.data_jogada,
-      ca.anonimato
-  FROM convocados_a_avaliar ca
-  JOIN usuario u
-    ON LOWER(u.email) = LOWER(ca.email_avaliador)
-  JOIN avaliacao a
-    ON a.codigo_avaliacao = ca.codigo_avaliacao
-  LEFT JOIN jogatina j
-    ON LOWER(j.email_usuario) = LOWER(u.email)
-   AND LOWER(TRIM(j.jogo)) = LOWER(TRIM(a.jogo_avaliado))
-  LEFT JOIN resposta_escala re
-    ON LOWER(re.email_avaliador) = LOWER(ca.email_avaliador)
-   AND re.codigo_avaliacao = ca.codigo_avaliacao
-  LEFT JOIN resposta_livre rl
-    ON LOWER(rl.email_avaliador) = LOWER(ca.email_avaliador)
-   AND rl.codigo_avaliacao = ca.codigo_avaliacao
-  WHERE re.email_avaliador IS NULL
-    AND rl.email_avaliador IS NULL
-    AND (u.nome ILIKE '%%' OR u.email ILIKE '%%')
-  ORDER BY a.codigo_avaliacao ASC, u.nome ASC
-  FETCH FIRST 50 ROWS ONLY;
-  ```
+* **Gráfico do Relatório 4:**
+  ![Relatório 4](docs/grafico4.jpg)
+
+```sql
+SELECT
+    a.codigo_avaliacao,
+    a.jogo_avaliado,
+    a.data_avaliacao,
+    u.nome AS nome_usuario,
+    u.email AS email_usuario,
+    j.data_jogada,
+    COALESCE(ca.anonimato, FALSE) AS anonimato
+FROM jogatina j
+JOIN usuario u
+  ON LOWER(u.email) = LOWER(j.email_usuario)
+JOIN avaliacao a
+  ON LOWER(TRIM(a.jogo_avaliado)) = LOWER(TRIM(j.jogo))
+LEFT JOIN convocados_a_avaliar ca
+  ON LOWER(ca.email_avaliador) = LOWER(u.email)
+ AND ca.codigo_avaliacao = a.codigo_avaliacao
+LEFT JOIN resposta_escala re
+  ON LOWER(re.email_avaliador) = LOWER(u.email)
+ AND re.codigo_avaliacao = a.codigo_avaliacao
+LEFT JOIN resposta_livre rl
+  ON LOWER(rl.email_avaliador) = LOWER(u.email)
+ AND rl.codigo_avaliacao = a.codigo_avaliacao
+WHERE j.data_jogada >= a.data_avaliacao
+  AND re.email_avaliador IS NULL
+  AND rl.email_avaliador IS NULL
+  AND (u.nome ILIKE '%%' OR u.email ILIKE '%%')
+ORDER BY a.codigo_avaliacao ASC, u.nome ASC
+FETCH FIRST 50 ROWS ONLY;
+```
